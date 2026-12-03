@@ -1,78 +1,501 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cloudilya API Test</title>
-<style>
-*{box-sizing:border-box}body{font:15px system-ui,sans-serif;background:#101722;color:#e8edf5;margin:0;padding:28px}
-main{max-width:760px;margin:auto}label{display:block;margin:16px 0 6px;font-weight:600}
-input{width:100%;padding:11px 12px;border:1px solid #40516a;border-radius:7px;background:#192434;color:#fff;font:14px ui-monospace,monospace}
-button{margin-top:20px;padding:11px 20px;border:0;border-radius:7px;background:#3978e8;color:white;font-weight:700;cursor:pointer}
-button:disabled{opacity:.55;cursor:wait}
-#status{margin:16px 0;color:#b8c7da}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#192434;border:1px solid #34445b;padding:16px;border-radius:8px;min-height:90px}
-.note{color:#e4cc91;background:#282317;padding:10px 12px;border-radius:6px}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cloudilya Students Data</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 25px;
+      font-family: Arial, sans-serif;
+      background: #f3f5f9;
+      color: #202938;
+    }
+
+    .container {
+      max-width: 1050px;
+      margin: auto;
+    }
+
+    header {
+      margin-bottom: 25px;
+    }
+
+    header h1 {
+      margin-bottom: 6px;
+      font-size: 27px;
+    }
+
+    header p {
+      color: #697586;
+      margin: 0;
+    }
+
+    .card {
+      background: white;
+      padding: 22px;
+      border-radius: 12px;
+      border: 1px solid #e3e7ee;
+      margin-bottom: 20px;
+    }
+
+    h2 {
+      font-size: 19px;
+      margin-top: 0;
+    }
+
+    h3 {
+      font-size: 16px;
+      margin-top: 0;
+      margin-bottom: 18px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: bold;
+      margin-bottom: 7px;
+    }
+
+    input {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #ccd3df;
+      border-radius: 7px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: #3569d4;
+    }
+
+    button {
+      margin-top: 20px;
+      padding: 12px 22px;
+      background: #245bd3;
+      color: white;
+      border: none;
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: bold;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .status {
+      margin-top: 15px;
+      padding: 12px;
+      border-radius: 7px;
+      display: none;
+      overflow-wrap: anywhere;
+    }
+
+    .success {
+      display: block;
+      background: #e8f7ee;
+      color: #176b39;
+    }
+
+    .error {
+      display: block;
+      background: #fff0f0;
+      color: #a32626;
+    }
+
+    .loading {
+      display: block;
+      background: #edf3ff;
+      color: #2453a6;
+    }
+
+    #responseSection {
+      display: none;
+    }
+
+    .response-card {
+      background: white;
+      padding: 20px;
+      border: 1px solid #e3e7ee;
+      border-radius: 12px;
+      margin-bottom: 16px;
+    }
+
+    .details-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+    }
+
+    .detail {
+      background: #f5f7fa;
+      padding: 12px;
+      border-radius: 8px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .detail small {
+      display: block;
+      color: #687386;
+      margin-bottom: 7px;
+      font-size: 12px;
+    }
+
+    .detail strong {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .section-heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge {
+      background: #e8f7ee;
+      color: #176b39;
+      padding: 5px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+    }
+
+    .raw-response {
+      width: 100%;
+      max-height: 350px;
+      overflow: auto;
+      padding: 15px;
+      background: #151b28;
+      color: #d8e5ff;
+      border-radius: 8px;
+      font-size: 12px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .footer {
+      text-align: center;
+      color: #8992a1;
+      font-size: 12px;
+      margin-top: 25px;
+    }
+
+    @media (max-width: 600px) {
+      body {
+        padding: 14px;
+      }
+
+      .card,
+      .response-card {
+        padding: 16px;
+      }
+    }
+  </style>
 </head>
+
 <body>
-<main>
-<h2>Cloudilya API Test</h2>
-<p class="note">Use only student IDs explicitly authorized for your security assessment. The backend accepts only IDs listed in its AUTHORIZED_TEST_STUDENT_IDS setting and redacts common personal information in the displayed response.</p>
+<div class="container">
 
-<form id="requestForm">
-  <label for="grp">GrpCode</label>
-  <input id="grp" name="GrpCode" value="kitsg" required>
-  <label for="col">ColCode</label>
-  <input id="col" name="ColCode" value="0001" required>
-  <label for="student">StudentId</label>
-  <input id="student" name="StudentId" value="985" required>
-  <label for="key">Backend access key</label>
-  <input id="key" type="password" autocomplete="off" placeholder="Enter your Render ACCESS_KEY" required>
-  <button id="submit" type="submit">Submit POST Request</button>
-</form>
+  <header>
+    <h1>Cloudilya API Tester</h1>
+    <p>Authorized student API testing dashboard</p>
+  </header>
 
-<p id="status" role="status">Ready. Submit to send the request.</p>
-<pre id="result">Response will appear here.</pre>
-</main>
+  <div class="card">
+    <h2>Request Configuration</h2>
+
+    <form id="apiForm">
+
+      <div class="form-grid">
+
+        <div>
+          <label for="grpCode">Group Code</label>
+          <input id="grpCode" value="kitsg" required>
+        </div>
+
+        <div>
+          <label for="colCode">College Code</label>
+          <input id="colCode" value="0001" required>
+        </div>
+
+        <div>
+          <label for="studentId">Student ID</label>
+          <input id="studentId" type="number" value="985" required>
+        </div>
+
+        <div>
+          <label for="accessKey">Access Key</label>
+          <input
+            id="accessKey"
+            type="password"
+            placeholder="Enter your Render access key"
+            required
+            autocomplete="off">
+        </div>
+
+      </div>
+
+      <button type="submit" id="submitBtn">
+        Submit POST Request
+      </button>
+
+      <div id="status" class="status" role="status"></div>
+
+    </form>
+  </div>
+
+  <div id="responseSection">
+
+    <div class="response-card">
+      <div class="section-heading">
+        <h2>API Response</h2>
+        <span class="badge">Response received</span>
+      </div>
+      <p id="responseMessage">Request completed.</p>
+      <p id="recordCount"></p>
+    </div>
+
+    <div class="response-card">
+      <h3>Student Information</h3>
+      <div class="details-grid" id="studentDetails"></div>
+    </div>
+
+    <div class="response-card">
+      <h3>Academic Information</h3>
+      <div class="details-grid" id="academicDetails"></div>
+    </div>
+
+    <div class="response-card">
+      <h3>Contact Information</h3>
+      <div class="details-grid" id="contactDetails"></div>
+    </div>
+
+    <div class="response-card">
+      <h3>Identity Information</h3>
+      <div class="details-grid" id="identityDetails"></div>
+    </div>
+
+    <div class="response-card">
+      <h3>Raw API Response</h3>
+      <pre class="raw-response" id="rawResponse"></pre>
+    </div>
+
+  </div>
+
+  <div class="footer">
+    Cloudilya API Testing Dashboard
+  </div>
+
+</div>
+
 <script>
-const form=document.getElementById("requestForm");
-const button=document.getElementById("submit");
-const statusBox=document.getElementById("status");
-const resultBox=document.getElementById("result");
+  // Replace this with your deployed Render backend URL.
+  const API_URL =
+    "https://YOUR-RENDER-SERVICE.onrender.com/send";
 
-form.addEventListener("submit", async (event)=>{
-  event.preventDefault();
-  button.disabled=true;
-  statusBox.textContent="Sending POST request through Render cURL backend…";
-  resultBox.textContent="Waiting for response…";
-  const payload={
-    GrpCode:document.getElementById("grp").value.trim(),
-    ColCode:document.getElementById("col").value.trim(),
-    StudentId:document.getElementById("student").value.trim()
-  };
-  const accessKey=document.getElementById("key").value;
-  try{
-    const response=await fetch("https://YOUR-RENDER-SERVICE.onrender.com/send",{
-      method:"POST",
-      headers:{
-        "Content-Type":"application/json",
-        "X-Access-Key":accessKey
-      },
-      body:JSON.stringify(payload)
-    });
-    const data=await response.json();
-    statusBox.textContent=data.http_status
-      ? `Upstream HTTP ${data.http_status}`
-      : `Backend HTTP ${response.status}`;
-    resultBox.textContent=JSON.stringify(data,null,2);
-  }catch(error){
-    statusBox.textContent="Request failed.";
-    resultBox.textContent=error.message+" — Verify the Render URL and FRONTEND_ORIGIN setting.";
-  }finally{
-    button.disabled=false;
+  const form = document.getElementById("apiForm");
+  const submitBtn = document.getElementById("submitBtn");
+  const statusBox = document.getElementById("status");
+  const responseSection = document.getElementById("responseSection");
+
+  function showStatus(message, type) {
+    statusBox.textContent = message;
+    statusBox.className = "status " + type;
   }
-});
+
+  function getValue(value) {
+    if (value === null || value === undefined || value === "") {
+      return "Not available";
+    }
+    return String(value);
+  }
+
+  function maskPhone(value) {
+    if (!value) return "Not available";
+    const digits = String(value).replace(/\D/g, "");
+    return digits.length > 4
+      ? "XXXXXX" + digits.slice(-4)
+      : "XXXX";
+  }
+
+  function maskAadhaar(value) {
+    if (!value) return "Not available";
+    const digits = String(value).replace(/\D/g, "");
+    return digits.length >= 4
+      ? "XXXX XXXX " + digits.slice(-4)
+      : "XXXX XXXX";
+  }
+
+  function maskEmail(value) {
+    if (!value || !String(value).includes("@")) {
+      return "Not available";
+    }
+
+    const parts = String(value).split("@");
+    return parts[0].slice(0, 1) + "****@" + parts[1];
+  }
+
+  function addDetail(containerId, label, value) {
+    const container = document.getElementById(containerId);
+
+    const item = document.createElement("div");
+    item.className = "detail";
+
+    const title = document.createElement("small");
+    title.textContent = label;
+
+    const content = document.createElement("strong");
+    content.textContent = getValue(value);
+
+    item.appendChild(title);
+    item.appendChild(content);
+    container.appendChild(item);
+  }
+
+  function renderFields(containerId, fields) {
+    const container = document.getElementById(containerId);
+    container.replaceChildren();
+
+    fields.forEach(([label, value]) => {
+      addDetail(containerId, label, value);
+    });
+  }
+
+  function displayStudentResponse(data) {
+    // Supports direct API JSON and common backend response wrappers.
+    const payload = data?.response ?? data?.data ?? data;
+
+    const students =
+      payload?.studentPersonalDetalisDisplayList ??
+      payload?.studentPersonalDetailsDisplayList ??
+      [];
+
+    responseSection.style.display = "block";
+
+    document.getElementById("responseMessage").textContent =
+      getValue(payload?.message || "Request completed successfully");
+
+    document.getElementById("recordCount").textContent =
+      "Records returned: " + students.length;
+
+    document.getElementById("rawResponse").textContent =
+      JSON.stringify(data, null, 2);
+
+    if (!students.length) {
+      renderFields("studentDetails", [
+        ["Result", "No student record returned"]
+      ]);
+      renderFields("academicDetails", []);
+      renderFields("contactDetails", []);
+      renderFields("identityDetails", []);
+      return;
+    }
+
+    const student = students[0];
+
+    renderFields("studentDetails", [
+      ["Student ID", student.studentId],
+      ["College ID", student.collegeId],
+      ["Name", student.name],
+      ["Gender", student.genderName],
+      ["Date of Birth", student.dob],
+      ["Father Name", student.fatherName],
+      ["Mother Name", student.motherName],
+      ["Blood Group", student.bloodGroupName],
+      ["Nationality", student.nationalityName],
+      ["Admission Type", student.admissionTypeName]
+    ]);
+
+    renderFields("academicDetails", [
+      ["Program", student.programName],
+      ["Branch", student.branchCode],
+      ["Semester", student.semester],
+      ["Program ID", student.programId],
+      ["Branch ID", student.branchId],
+      ["Semester ID", student.semId],
+      ["Admission Status", student.updateStatus]
+    ]);
+
+    renderFields("contactDetails", [
+      ["Student Mobile", maskPhone(student.studMobile)],
+      ["Alternate Mobile", maskPhone(student.mobile)],
+      ["Student Email", maskEmail(student.studentEmail)],
+      ["Parent Email", maskEmail(student.parentEmail)]
+    ]);
+
+    renderFields("identityDetails", [
+      ["Aadhaar Number", maskAadhaar(student.aadharNo)],
+      ["PAN Number", student.panCardNo ? "Present (masked)" : "Not available"],
+      ["Passport Number", student.passPortNo ? "Present (masked)" : "Not available"],
+      ["Voter ID", student.voterId ? "Present (masked)" : "Not available"],
+      ["Driving Licence", student.drivingLicenceNo ? "Present (masked)" : "Not available"]
+    ]);
+  }
+
+  form.addEventListener("submit", async function(event) {
+    event.preventDefault();
+
+    responseSection.style.display = "none";
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Sending Request...";
+
+    showStatus("Sending authorized API request...", "loading");
+
+    const requestData = {
+      GrpCode: document.getElementById("grpCode").value.trim(),
+      ColCode: document.getElementById("colCode").value.trim(),
+      StudentId: Number(document.getElementById("studentId").value)
+    };
+
+    const accessKey = document.getElementById("accessKey").value;
+
+    try {
+      const response = await fetch(API_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Access-Key": accessKey
+        },
+        body: JSON.stringify(requestData)
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.error || data.message || "HTTP Error: " + response.status
+        );
+      }
+
+      displayStudentResponse(data);
+      showStatus("API request completed successfully.", "success");
+
+    } catch (error) {
+      showStatus("Request failed: " + error.message, "error");
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Submit POST Request";
+    }
+  });
 </script>
+
 </body>
 </html>
