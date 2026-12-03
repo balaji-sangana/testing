@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cloudilya API Test</title>
+<style>
+*{box-sizing:border-box}body{font:15px system-ui,sans-serif;background:#101722;color:#e8edf5;margin:0;padding:28px}
+main{max-width:760px;margin:auto}label{display:block;margin:16px 0 6px;font-weight:600}
+input{width:100%;padding:11px 12px;border:1px solid #40516a;border-radius:7px;background:#192434;color:#fff;font:14px ui-monospace,monospace}
+button{margin-top:20px;padding:11px 20px;border:0;border-radius:7px;background:#3978e8;color:white;font-weight:700;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
+#status{margin:16px 0;color:#b8c7da}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#192434;border:1px solid #34445b;padding:16px;border-radius:8px;min-height:90px}
+.note{color:#e4cc91;background:#282317;padding:10px 12px;border-radius:6px}
+</style>
+</head>
+<body>
+<main>
+<h2>Cloudilya API Test</h2>
+<p class="note">Use only student IDs explicitly authorized for your security assessment. The backend accepts only IDs listed in its AUTHORIZED_TEST_STUDENT_IDS setting and redacts common personal information in the displayed response.</p>
+
+<form id="requestForm">
+  <label for="grp">GrpCode</label>
+  <input id="grp" name="GrpCode" value="kitsg" required>
+  <label for="col">ColCode</label>
+  <input id="col" name="ColCode" value="0001" required>
+  <label for="student">StudentId</label>
+  <input id="student" name="StudentId" value="985" required>
+  <label for="key">Backend access key</label>
+  <input id="key" type="password" autocomplete="off" placeholder="Enter your Render ACCESS_KEY" required>
+  <button id="submit" type="submit">Submit POST Request</button>
+</form>
+
+<p id="status" role="status">Ready. Submit to send the request.</p>
+<pre id="result">Response will appear here.</pre>
+</main>
+<script>
+const form=document.getElementById("requestForm");
+const button=document.getElementById("submit");
+const statusBox=document.getElementById("status");
+const resultBox=document.getElementById("result");
+
+form.addEventListener("submit", async (event)=>{
+  event.preventDefault();
+  button.disabled=true;
+  statusBox.textContent="Sending POST request through Render cURL backend…";
+  resultBox.textContent="Waiting for response…";
+  const payload={
+    GrpCode:document.getElementById("grp").value.trim(),
+    ColCode:document.getElementById("col").value.trim(),
+    StudentId:document.getElementById("student").value.trim()
+  };
+  const accessKey=document.getElementById("key").value;
+  try{
+    const response=await fetch("https://YOUR-RENDER-SERVICE.onrender.com/send",{
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json",
+        "X-Access-Key":accessKey
+      },
+      body:JSON.stringify(payload)
+    });
+    const data=await response.json();
+    statusBox.textContent=data.http_status
+      ? `Upstream HTTP ${data.http_status}`
+      : `Backend HTTP ${response.status}`;
+    resultBox.textContent=JSON.stringify(data,null,2);
+  }catch(error){
+    statusBox.textContent="Request failed.";
+    resultBox.textContent=error.message+" — Verify the Render URL and FRONTEND_ORIGIN setting.";
+  }finally{
+    button.disabled=false;
+  }
+});
+</script>
+</body>
+</html>

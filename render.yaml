@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: cloudilya-api-test
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    plan: free
+    envVars:
+      - key: ACCESS_KEY
+        generateValue: true
+      - key: AUTHORIZED_TEST_STUDENT_IDS
+        sync: false
+      - key: TEST_HALLTICKET_NO
+        sync: false
+      - key: CLOUDILYA_BEARER_TOKEN
+        sync: false
+      - key: FRONTEND_ORIGIN
+        sync: false
