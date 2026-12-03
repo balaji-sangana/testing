@@ -1,135 +1,356 @@
-import json
+
 import os
+import json
+import hmac
 import subprocess
-from flask import Flask, jsonify, request, send_from_directory
 
-app = Flask(__name__, static_folder="static")
-ENDPOINT = "https://beessoftware.cloud/CoreAPI/CloudilyaMobileAPP/StudentPersonalDetalisDisplay"
+from flask import Flask, request, jsonify, make_response
 
-HALL_TICKET = os.environ.get("TEST_HALLTICKET_NO", "")
-BEARER_TOKEN = os.environ.get("CLOUDILYA_BEARER_TOKEN", "")
+app = Flask(__name__)
+
+# --------------------------------------------------
+# Configuration
+# --------------------------------------------------
+
+API_URL = (
+    "https://beessoftware.cloud/"
+    "CoreAPI/CloudilyaMobileAPP/StudentPersonalDetalisDisplay"
+)
+
 ACCESS_KEY = os.environ.get("ACCESS_KEY", "")
+BEARER_TOKEN = os.environ.get("CLOUDILYA_BEARER_TOKEN", "")
+TEST_HALLTICKET_NO = os.environ.get("TEST_HALLTICKET_NO", "")
+
 FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "").rstrip("/")
 
-SENSITIVE_KEYS = {
-    "name", "fathername", "mothername", "mobile", "studmobile",
-    "mothermobile", "studentemail", "email", "dob", "dateofbirth",
-    "aadharno", "fatheraadharno", "motheraadharno", "nationalidentityno",
-    "bankaccountno", "panno", "voterid", "rationcardno", "passportno",
-    "drivinglicenceno", "address", "photo", "photourl"
+AUTHORIZED_TEST_STUDENT_IDS = {
+    item.strip()
+    for item in os.environ.get(
+        "AUTHORIZED_TEST_STUDENT_IDS", ""
+    ).split(",")
+    if item.strip()
 }
 
-def redact(value):
-    if isinstance(value, dict):
-        return {
-            k: ("[REDACTED]" if str(k).replace("_", "").lower() in SENSITIVE_KEYS else redact(v))
-            for k, v in value.items()
-        }
-    if isinstance(value, list):
-        return [redact(v) for v in value]
-    return value
+# --------------------------------------------------
+# CORS
+# --------------------------------------------------
 
 @app.after_request
-def cors_headers(response):
+def add_cors_headers(response):
     origin = request.headers.get("Origin", "").rstrip("/")
+
     if FRONTEND_ORIGIN and origin == FRONTEND_ORIGIN:
         response.headers["Access-Control-Allow-Origin"] = FRONTEND_ORIGIN
         response.headers["Vary"] = "Origin"
-        response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Access-Key"
-        response.headers["Access-Control-Allow-Methods"] = "POST, OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = (
+            "Content-Type, X-Access-Key"
+        )
+        response.headers["Access-Control-Allow-Methods"] = (
+            "POST, OPTIONS"
+        )
+
     return response
+
+
+# --------------------------------------------------
+# Helpers
+# --------------------------------------------------
+
+def mask_phone(value):
+    if not value:
+        return value
+
+    digits = "".join(c for c in str(value) if c.isdigit())
+
+    if len(digits) <= 4:
+        return "XXXX"
+
+    return "XXXXXX" + digits[-4:]
+
+
+def mask_email(value):
+    if not value or "@" not in str(value):
+        return value
+
+    username, domain = str(value).split("@", 1)
+
+    return username[:1] + "****@" + domain
+
+
+def mask_aadhaar(value):
+    if not value:
+        return value
+
+    digits = "".join(c for c in str(value) if c.isdigit())
+
+    if len(digits) < 4:
+        return "XXXX XXXX"
+
+    return "XXXX XXXX " + digits[-4:]
+
+
+def redact_student_data(data):
+    """
+    Recursively mask sensitive information before returning
+    API responses to the frontend.
+    """
+
+    if isinstance(data, list):
+        return [redact_student_data(item) for item in data]
+
+    if isinstance(data, dict):
+        result = {}
+
+        for key, value in data.items():
+            normalized_key = key.lower()
+
+            if normalized_key in {
+                "studmobile",
+                "mobile",
+                "mothermobile",
+                "phone",
+                "phonenumber",
+            }:
+                result[key] = mask_phone(value)
+
+            elif normalized_key in {
+                "studentemail",
+                "parentemail",
+                "studentaltemail",
+                "email",
+            }:
+                result[key] = mask_email(value)
+
+            elif normalized_key in {
+                "aadharno",
+                "fatheraadharno",
+                "motheraadharno",
+                "aadhaar",
+                "aadhaarnumber",
+            }:
+                result[key] = mask_aadhaar(value)
+
+            elif normalized_key in {
+                "bankaccountno",
+                "pancardno",
+                "passportno",
+                "passportnumber",
+                "voterid",
+                "drivinglicenceno",
+                "nationalidentityno",
+                "rationcardno",
+            }:
+                result[key] = (
+                    "Present (masked)" if value else value
+                )
+
+            else:
+                result[key] = redact_student_data(value)
+
+        return result
+
+    return data
+
+
+# --------------------------------------------------
+# Health check
+# --------------------------------------------------
+
+@app.route("/", methods=["GET"])
+def home():
+    return jsonify({
+        "status": "running",
+        "service": "Cloudilya API Tester"
+    })
+
+
+# --------------------------------------------------
+# API endpoint
+# --------------------------------------------------
 
 @app.route("/send", methods=["POST", "OPTIONS"])
 def send_request():
+
+    # Handle browser CORS preflight.
     if request.method == "OPTIONS":
-        return ("", 204)
+        return make_response("", 204)
 
-    if not ACCESS_KEY or request.headers.get("X-Access-Key") != ACCESS_KEY:
-        return jsonify({"ok": False, "message": "Unauthorized"}), 401
-
-    supplied = request.get_json(silent=True) or {}
-    grp_code = str(supplied.get("GrpCode", "")).strip()
-    col_code = str(supplied.get("ColCode", "")).strip()
-    student_id = str(supplied.get("StudentId", "")).strip()
-
-    if not all((grp_code, col_code, student_id)):
-        return jsonify({"ok": False, "message": "GrpCode, ColCode and StudentId are required."}), 400
-
-    # Restrict use to IDs explicitly authorized for testing.
-    allowed_ids = {
-        item.strip() for item in os.environ.get("AUTHORIZED_TEST_STUDENT_IDS", "").split(",")
-        if item.strip()
-    }
-    if not allowed_ids or student_id not in allowed_ids:
+    # Verify required server configuration.
+    if not ACCESS_KEY:
         return jsonify({
-            "ok": False,
-            "message": "StudentId is not in AUTHORIZED_TEST_STUDENT_IDS. Add only test IDs you are authorized to assess."
-        }), 403
+            "error": "Server access key is not configured."
+        }), 500
 
-    if not HALL_TICKET:
-        return jsonify({"ok": False, "message": "Configure TEST_HALLTICKET_NO for the authorized test account."}), 400
+    if not TEST_HALLTICKET_NO:
+        return jsonify({
+            "error": "Test hall ticket is not configured."
+        }), 500
 
-    payload = {
-        "GrpCode": grp_code, "ColCode": col_code, "CollegeId": "1",
-        "StudentId": student_id, "HallTicketNo": HALL_TICKET,
-        "Name": "", "Gender": "0", "DateOfBirth": "",
-        "FatherName": "", "FatherOccupation": "",
-        "MotherName": "", "MotherOccupation": "",
-        "MotherTongue": "0", "Nationality": "0", "Religion": "0",
-        "CasteCategory": "0", "Caste": "", "BloodGroupId": "0",
-        "ProgramName": "", "AdmissionTypeId": "0", "Mobile": "",
-        "StudentEmail": "", "StudMobile": "", "Mole1": "", "Mole2": "",
-        "RationCardNo": "", "PassPortNo": "", "PANCardNo": "",
-        "BankAccountNo": "", "VoterId": "", "Bank": "0", "BankBranch": "",
-        "IFSCCode": "", "DrivingLicenceNo": "", "AadharNo": "",
-        "FatherAadharNo": "", "MotherAadharNo": "", "NationalIdentityNo": "",
-        "ChangeReason": "", "MotherMobile": "", "AnnIncome": 0.0,
-        "FeeReimbursement": 0, "ScholarShip": 0, "Flag": "VIEW"
-    }
+    if not AUTHORIZED_TEST_STUDENT_IDS:
+        return jsonify({
+            "error": "Authorized test student IDs are not configured."
+        }), 500
 
-    command = [
-        "curl", "--silent", "--show-error", "--max-time", "25",
-        "--request", "POST", ENDPOINT,
-        "--header", "Content-Type: application/json",
-        "--header", "X-Device-Type: Android",
-        "--header", "Accept: application/json",
-        "--data-binary", json.dumps(payload),
-        "--write-out", "\n__HTTP_STATUS__:%{http_code}"
-    ]
-    if BEARER_TOKEN:
-        command[1:1] = ["--header", f"Authorization: Bearer {BEARER_TOKEN}"]
+    # Verify access key.
+    supplied_key = request.headers.get("X-Access-Key", "")
+
+    if not hmac.compare_digest(supplied_key, ACCESS_KEY):
+        return jsonify({
+            "error": "Unauthorized. Invalid access key."
+        }), 401
+
+    # Parse input.
+    incoming = request.get_json(silent=True)
+
+    if not isinstance(incoming, dict):
+        return jsonify({
+            "error": "Invalid JSON request."
+        }), 400
+
+    grp_code = incoming.get("GrpCode")
+    col_code = incoming.get("ColCode")
+    student_id = incoming.get("StudentId")
+
+    if not grp_code or not col_code or student_id is None:
+        return jsonify({
+            "error": "GrpCode, ColCode and StudentId are required."
+        }), 400
 
     try:
-        proc = subprocess.run(command, capture_output=True, text=True, timeout=30)
-        output = proc.stdout
+        student_id = str(int(student_id))
+    except (TypeError, ValueError):
+        return jsonify({
+            "error": "StudentId must be a valid integer."
+        }), 400
+
+    # Enforce explicit test-account allowlist.
+    if student_id not in AUTHORIZED_TEST_STUDENT_IDS:
+        return jsonify({
+            "error": "This Student ID is not authorized for testing."
+        }), 403
+
+    # Construct a fixed API payload.
+    # Only the configured authorized test account can be used.
+    payload = {
+        "GrpCode": str(grp_code),
+        "ColCode": str(col_code),
+        "CollegeId": 1,
+        "StudentId": int(student_id),
+        "HallTicketNo": TEST_HALLTICKET_NO,
+        "Flag": "VIEW"
+    }
+
+    headers = [
+        "Content-Type: application/json",
+        "X-Device-Type: Android",
+        "User-Agent: Dart/3.13 (dart:io)"
+    ]
+
+    if BEARER_TOKEN:
+        headers.append(
+            "Authorization: Bearer " + BEARER_TOKEN
+        )
+
+    command = [
+        "curl",
+        "--silent",
+        "--show-error",
+        "--connect-timeout", "10",
+        "--max-time", "30",
+        "--request", "POST",
+        "--url", API_URL,
+        "--write-out", "\n__HTTP_STATUS__:%{http_code}"
+    ]
+
+    for header in headers:
+        command.extend(["--header", header])
+
+    command.extend([
+        "--data-binary", "@-"
+    ])
+
+    try:
+        result = subprocess.run(
+            command,
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            timeout=35,
+            check=False
+        )
+
+        if result.returncode != 0:
+            app.logger.warning(
+                "Upstream curl failed with exit code %s",
+                result.returncode
+            )
+
+            return jsonify({
+                "error": "Unable to connect to the upstream API."
+            }), 502
+
+        output = result.stdout
+
         marker = "\n__HTTP_STATUS__:"
-        if marker in output:
-            body, status_text = output.rsplit(marker, 1)
-            status = int(status_text.strip() or 0)
-        else:
-            body, status = output, 0
+
+        if marker not in output:
+            return jsonify({
+                "error": "Invalid response from upstream API."
+            }), 502
+
+        response_body, status_text = output.rsplit(marker, 1)
 
         try:
-            parsed = json.loads(body) if body else {}
-            safe_body = redact(parsed)
+            upstream_status = int(status_text.strip())
+        except ValueError:
+            return jsonify({
+                "error": "Unable to determine upstream HTTP status."
+            }), 502
+
+        try:
+            api_response_json = json.loads(response_body)
         except json.JSONDecodeError:
-            safe_body = {"response": "[Non-JSON response omitted]", "body_length": len(body)}
+            return jsonify({
+                "error": "Upstream API returned a non-JSON response.",
+                "upstream_status": upstream_status
+            }), 502
+
+        # Mask personal information before returning data.
+        safe_response = redact_student_data(api_response_json)
+
+        if upstream_status < 200 or upstream_status >= 300:
+            return jsonify({
+                "success": False,
+                "upstream_status": upstream_status,
+                "response": safe_response
+            }), 502
 
         return jsonify({
-            "ok": 200 <= status < 300,
-            "http_status": status,
-            "curl_exit_code": proc.returncode,
-            "response_redacted": safe_body,
-            "stderr": proc.stderr[:1000]
-        })
-    except subprocess.TimeoutExpired:
-        return jsonify({"ok": False, "message": "Upstream request timed out"}), 504
-    except FileNotFoundError:
-        return jsonify({"ok": False, "message": "curl is unavailable on the server"}), 500
+            "success": True,
+            "upstream_status": upstream_status,
+            "response": safe_response
+        }), 200
 
-@app.get("/")
-def home():
-    return send_from_directory("static", "index.html")
+    except subprocess.TimeoutExpired:
+        return jsonify({
+            "error": "Upstream API request timed out."
+        }), 504
+
+    except Exception:
+        app.logger.exception("Unexpected API tester error")
+
+        return jsonify({
+            "error": "An unexpected server error occurred."
+        }), 500
+
+
+# --------------------------------------------------
+# Local development
+# --------------------------------------------------
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "10000")))
+    app.run(
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", 5000)),
+        debug=False
+    )
